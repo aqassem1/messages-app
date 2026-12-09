@@ -18,6 +18,7 @@ public class SmsReceiver extends BroadcastReceiver {
                 JSONArray held = new JSONArray(Sms.prefs(c).getString("held", "[]"));
                 held.put(new JSONObject().put("a", from).put("body", body).put("date", System.currentTimeMillis()));
                 Sms.prefs(c).edit().putString("held", held.toString()).apply();
+                if ("1".equals(Sms.prefs(c).getString("notifyHeld", "0"))) Sms.notify(c, from, "تم حجب رسالة");
             } catch (JSONException ignored) { }
             return;
         }

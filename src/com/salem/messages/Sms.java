@@ -40,7 +40,7 @@ final class Sms {
         return !(code && "1".equals(prefs(c).getString("allowCodes", "1")));
     }
 
-    static void send(Context c, String address, String body) {
+    static void send(Context c, String address, String body, int sub) {
         ContentValues v = new ContentValues();
         v.put("address", address);
         v.put("body", body);
@@ -48,10 +48,11 @@ final class Sms {
         v.put("read", 1);
         v.put("type", Telephony.Sms.MESSAGE_TYPE_OUTBOX);
         v.put("status", Telephony.Sms.STATUS_NONE);
+        if (sub >= 0) v.put("sub_id", sub);
         Uri uri = c.getContentResolver().insert(Telephony.Sms.CONTENT_URI, v);
         if (uri == null) return;
         try {
-            SmsManager m = SmsManager.getDefault();
+            SmsManager m = sub >= 0 ? SmsManager.getSmsManagerForSubscriptionId(sub) : SmsManager.getDefault();
             ArrayList<String> parts = m.divideMessage(body);
             ArrayList<PendingIntent> sent = new ArrayList<>(), delivered = new ArrayList<>();
             for (int i = 0; i < parts.size(); i++) {
@@ -72,17 +73,37 @@ final class Sms {
         return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static void notify(Context c, String from, String body) {
+    private static boolean listed(Context c, String list, String number) {
+        try {
+            JSONArray l = new JSONArray(prefs(c).getString(list, "[]"));
+            for (int i = 0; i < l.length(); i++) if (l.getString(i).equals(key(number))) return true;
+        } catch (JSONException ignored) { }
+        return false;
+    }
+
+    static void channels(Context c) {
         NotificationManager n = c.getSystemService(NotificationManager.class);
         n.createNotificationChannel(new NotificationChannel("sms", "الرسائل", NotificationManager.IMPORTANCE_HIGH));
+        n.createNotificationChannel(new NotificationChannel("quiet", "رسائل صامتة", NotificationManager.IMPORTANCE_LOW));
+    }
+
+    static void notify(Context c, String from, String body) {
+        SharedPreferences p = prefs(c);
+        if (!"1".equals(p.getString("notif", "1")) || listed(c, "muted", from)) return;
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        boolean quiet = "1".equals(p.getString("quiet", "0")) && (hour >= 23 || hour < 7)
+                && !("1".equals(p.getString("favLoud", "1")) && listed(c, "favPeople", from));
+        channels(c);
         Intent open = new Intent(c, MainActivity.class).setData(Uri.fromParts("smsto", from, null)).setAction(Intent.ACTION_SENDTO);
-        PendingIntent p = PendingIntent.getActivity(c, from.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pi = PendingIntent.getActivity(c, key(from).hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String name = contactName(c, from);
-        n.notify(from.hashCode(), new Notification.Builder(c, "sms")
+        String text = "1".equals(p.getString("notifText", "1")) ? body : "رسالة جديدة";
+        c.getSystemService(NotificationManager.class).notify(key(from).hashCode(), new Notification.Builder(c, quiet ? "quiet" : "sms")
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setContentTitle(name != null ? name : from)
-                .setContentText(body)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
-                .setContentIntent(p).setAutoCancel(true).build());
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(pi).setAutoCancel(true).build());
     }
 }
