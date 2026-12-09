@@ -9,13 +9,13 @@ for x in READ_SMS SEND_SMS RECEIVE_SMS READ_CONTACTS POST_NOTIFICATIONS; do adb 
 adb logcat -c
 adb shell am start -W -n $P/com.salem.messages.MainActivity
 sleep 20
-adb wait-for-device
-adb exec-out screencap -p > home.png
-adb emu sms send 0500000001 "test message"
+adb emu sms send 0500000001 "test message" || true
 sleep 8
-adb exec-out screencap -p > received.png
 adb logcat -d > log.txt
 grep -E "chromium.*CONSOLE|SmsReceiver" log.txt | head -20 || true
 if grep -A15 "FATAL EXCEPTION" log.txt; then echo "app crashed"; exit 1; fi
 adb shell pidof $P
 adb shell content query --uri content://sms/inbox --projection address:body
+adb shell input keyevent BACK
+sleep 3
+adb shell dumpsys activity activities | grep -m2 -iE "ResumedActivity"

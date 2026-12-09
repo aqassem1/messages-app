@@ -14,4 +14,5 @@ javac -encoding UTF-8 --release 11 -cp "$JAR" -d out/classes src/com/salem/messa
 (cd out/dex && zip -q ../base.apk classes.dex)
 "$BT/zipalign" -f 4 out/base.apk out/aligned.apk
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --out out/messages.apk out/aligned.apk
+"$BT/apksigner" verify --verbose --print-certs out/messages.apk
 echo "APK: out/messages.apk"

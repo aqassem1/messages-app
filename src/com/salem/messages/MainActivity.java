@@ -15,6 +15,7 @@ import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.*;
 import android.provider.ContactsContract;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telephony.SubscriptionInfo;
@@ -31,13 +32,22 @@ public class MainActivity extends Activity {
     private volatile String pending = "";
     private String picking = "";
     private boolean ownDialog;
-    private final ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
-        @Override public void onChange(boolean self) { js("window.refresh&&refresh()"); }
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable changed = () -> js("window.refresh&&refresh()");
+    private volatile String threadsCache;
+    private final HashMap<String, Set<Long>> threadIds = new HashMap<>();
+    // Several notifications arrive for one change, so wait briefly and redraw once.
+    private final ContentObserver observer = new ContentObserver(main) {
+        @Override public void onChange(boolean self) { threadsCache = null; main.removeCallbacks(changed); main.postDelayed(changed, 350); }
+    };
+    private final ContentObserver contactsObserver = new ContentObserver(main) {
+        @Override public void onChange(boolean self) { Sms.forgetNames(); observer.onChange(self); }
     };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         read(getIntent());
+        if (b != null) picking = b.getString("picking", "");
         getWindow().setBackgroundDrawable(new ColorDrawable(0xff08070a));
         getWindow().setStatusBarColor(0xff0d0d18);
         getWindow().setNavigationBarColor(0xff08070a);
@@ -56,6 +66,8 @@ public class MainActivity extends Activity {
         web.loadUrl("https://" + HOST + "/index.html");
         setContentView(web);
         getContentResolver().registerContentObserver(Uri.parse("content://mms-sms/"), true, observer);
+        getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, contactsObserver);
+        new Thread(() -> new Bridge().threads()).start();
         Scheduler.armAll(this);
     }
 
@@ -69,6 +81,8 @@ public class MainActivity extends Activity {
                 if (c == null || !c.startsWith("content://com.android.contacts/")) return null;
                 return new WebResourceResponse("image/jpeg", null, getContentResolver().openInputStream(Uri.parse(c)));
             }
+            if (path.equals("user/contact"))
+                return new WebResourceResponse("image/jpeg", null, new FileInputStream(avatarFile(u.getQueryParameter("k"))));
             if (path.equals("user/wall.jpg") || path.equals("user/profile.jpg"))
                 return new WebResourceResponse("image/jpeg", null, new FileInputStream(new File(getFilesDir(), path.substring(5))));
             String type = path.endsWith(".html") ? "text/html" : path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "application/javascript"
@@ -79,15 +93,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onDestroy() { getContentResolver().unregisterContentObserver(observer); super.onDestroy(); }
+    @Override protected void onDestroy() { getContentResolver().unregisterContentObserver(observer); getContentResolver().unregisterContentObserver(contactsObserver); super.onDestroy(); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); read(i); js("window.openPending&&openPending()"); }
     @Override protected void onStop() { super.onStop(); if (!ownDialog) js("window.paused&&paused()"); }
     @Override protected void onResume() {
         super.onResume();
         ownDialog = false;
+        threadsCache = null;
+        Sms.forgetNames();
         js("window.resumed&&resumed()");
     }
-    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { js("window.refresh&&refresh()"); }
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { threadsCache = null; Sms.forgetNames(); js("window.refresh&&refresh()"); }
     @Override public void onBackPressed() {
         web.evaluateJavascript("window.back?back():false", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
     }
@@ -121,35 +137,46 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String threads() {
-            LinkedHashMap<Long, JSONObject> map = new LinkedHashMap<>();
-            HashMap<String, String> names = new HashMap<>();
-            try (Cursor q = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                    new String[]{"thread_id", "address", "body", "date", "read", "type"}, null, null, "date DESC")) {
-                while (q != null && q.moveToNext()) {
-                    long t = q.getLong(0);
-                    String a = q.getString(1);
-                    if (a == null) continue;
-                    JSONObject o = map.get(t);
-                    if (o == null) {
-                        if (!names.containsKey(a)) names.put(a, Sms.contactName(MainActivity.this, a));
-                        o = new JSONObject().put("t", t).put("a", a).put("name", names.get(a) == null ? a : names.get(a))
-                                .put("body", q.getString(2)).put("date", q.getLong(3)).put("unread", 0);
-                        map.put(t, o);
+            synchronized (threadIds) {
+                String cached = threadsCache;
+                if (cached != null) return cached;
+                LinkedHashMap<Long, JSONObject> map = new LinkedHashMap<>();
+                threadIds.clear();
+                boolean ok = false;
+                Map<String, String> names = Sms.names(MainActivity.this);
+                try (Cursor q = getContentResolver().query(Telephony.Sms.CONTENT_URI,
+                        new String[]{"thread_id", "address", "body", "date", "read", "type"}, null, null, "date DESC")) {
+                    while (q != null && q.moveToNext()) {
+                        long t = q.getLong(0);
+                        String a = q.getString(1);
+                        if (a == null) continue;
+                        JSONObject o = map.get(t);
+                        if (o == null) {
+                            String key = Sms.key(a), name = names.get(key);
+                            o = new JSONObject().put("t", t).put("a", a).put("name", name == null ? a : name)
+                                    .put("body", q.getString(2)).put("date", q.getLong(3)).put("unread", 0);
+                            map.put(t, o);
+                            Set<Long> ids = threadIds.get(key);
+                            if (ids == null) threadIds.put(key, ids = new HashSet<>());
+                            ids.add(t);
+                        }
+                        if (q.getInt(4) == 0 && q.getInt(5) == 1) o.put("unread", o.getInt("unread") + 1);
                     }
-                    if (q.getInt(4) == 0 && q.getInt(5) == 1) o.put("unread", o.getInt("unread") + 1);
-                }
-            } catch (Exception ignored) { }
-            return new JSONArray(map.values()).toString();
+                    ok = q != null;
+                } catch (Exception ignored) { }
+                String out = new JSONArray(map.values()).toString();
+                if (ok) threadsCache = out;
+                return out;
+            }
         }
 
-        private String query(String address) {
+        private String query(String selection, String order) {
             JSONArray out = new JSONArray();
-            String key = address == null ? null : Sms.key(address);
             try (Cursor q = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                    new String[]{"_id", "address", "body", "date", "date_sent", "type", "status"}, null, null, "date ASC")) {
+                    new String[]{"_id", "address", "body", "date", "date_sent", "type", "status"}, selection, null, order)) {
                 while (q != null && q.moveToNext()) {
                     String a = q.getString(1);
-                    if (a == null || (key != null && !Sms.key(a).equals(key))) continue;
+                    if (a == null) continue;
                     int type = q.getInt(5), status = q.getInt(6);
                     long other = q.getLong(4);
                     out.put(new JSONObject().put("id", q.getLong(0)).put("a", a).put("body", q.getString(2) == null ? "" : q.getString(2))
@@ -160,8 +187,18 @@ public class MainActivity extends Activity {
             return out.toString();
         }
 
-        @JavascriptInterface public String messages(String address) { return query(address); }
-        @JavascriptInterface public String all() { return query(null); }
+        /** Reads only this sender's conversation instead of the whole inbox. */
+        @JavascriptInterface public String messages(String address) {
+            threads();
+            String list = "";
+            synchronized (threadIds) {
+                Set<Long> ids = threadIds.get(Sms.key(address));
+                if (ids != null) for (Long id : ids) list += (list.isEmpty() ? "" : ",") + id;
+            }
+            return list.isEmpty() ? "[]" : query("thread_id IN (" + list + ")", "date ASC");
+        }
+        @JavascriptInterface public String all() { return query(null, "date ASC"); }
+        @JavascriptInterface public String failed() { return query("type=5", "date DESC LIMIT 20"); }
 
         @JavascriptInterface public String contacts() {
             JSONArray out = new JSONArray();
@@ -176,7 +213,7 @@ public class MainActivity extends Activity {
             return out.toString();
         }
 
-        @JavascriptInterface public void send(String address, String body, int sub) { Sms.send(MainActivity.this, address, body, sub); }
+        @JavascriptInterface public void send(String address, String body, int sub) { Sms.send(MainActivity.this, address, body, sub); threadsCache = null; }
 
         @JavascriptInterface public void markRead(String address) {
             getSystemService(NotificationManager.class).cancel(Sms.key(address).hashCode());
@@ -187,11 +224,13 @@ public class MainActivity extends Activity {
                     ContentValues v = new ContentValues();
                     v.put("read", 1);
                     getContentResolver().update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, q.getLong(0)), v, null, null);
+                    threadsCache = null;
                 }
             } catch (Exception ignored) { }
         }
 
         @JavascriptInterface public boolean delete(String id) {
+            threadsCache = null;
             try { return getContentResolver().delete(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, Long.parseLong(id)), null, null) > 0; }
             catch (Exception e) { return false; }
         }
@@ -203,6 +242,7 @@ public class MainActivity extends Activity {
             v.put("date", m.getLong("date"));
             v.put("type", m.getInt("type"));
             v.put("read", 1);
+            threadsCache = null;
             return getContentResolver().insert(Telephony.Sms.CONTENT_URI, v) != null;
         }
 
@@ -215,7 +255,7 @@ public class MainActivity extends Activity {
             int added = 0;
             try {
                 HashSet<String> existing = new HashSet<>();
-                JSONArray now = new JSONArray(query(null)), list = new JSONArray(json);
+                JSONArray now = new JSONArray(all()), list = new JSONArray(json);
                 for (int i = 0; i < now.length(); i++) existing.add(identity(now.getJSONObject(i)));
                 for (int i = 0; i < list.length(); i++) {
                     JSONObject m = list.getJSONObject(i);
@@ -273,9 +313,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void unschedule(double id) { Scheduler.remove(MainActivity.this, (long) id); }
 
         @JavascriptInterface public void pickImage(String kind) {
-            picking = "wall".equals(kind) ? "wall" : "profile";
-            open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK);
+            picking = kind;
+            runOnUiThread(() -> {
+                ownDialog = true;
+                try { startActivityForResult(new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI), PICK); }
+                catch (ActivityNotFoundException e) { open(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), PICK); }
+            });
         }
+
+        @JavascriptInterface public void removeAvatar(String address) { avatarFile(Sms.key(address)).delete(); }
 
         @JavascriptInterface public boolean canBiometric() {
             if (Build.VERSION.SDK_INT >= 29)
@@ -300,28 +346,40 @@ public class MainActivity extends Activity {
         requestPermissions(p.toArray(new String[0]), PERMS);
     }
 
-    private void saveImage(Uri uri, String name) {
+    private File avatarFile(String key) { return new File(getFilesDir(), "p_" + Sms.hex(key == null ? "" : key) + ".jpg"); }
+
+    /** Saves a shrunk copy of the picked picture. Avatars are kept small so lists scroll smoothly. */
+    private void saveImage(Uri uri, String kind) {
+        boolean contact = kind.startsWith("contact:");
+        String key = contact ? Sms.key(kind.substring(8)) : "";
+        File target = contact ? avatarFile(key) : new File(getFilesDir(), ("wall".equals(kind) ? "wall" : "profile") + ".jpg");
+        int max = "wall".equals(kind) ? 1600 : 384;
         try {
-            BitmapFactory.Options o = new BitmapFactory.Options();
             Bitmap b;
             if (Build.VERSION.SDK_INT >= 28) {
                 b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri), (d, info, src) -> {
-                    int big = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight(), big = Math.max(w, h);
                     d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                    if (big > 1600) d.setTargetSampleSize((big + 1599) / 1600);
+                    if (big > max) d.setTargetSize(Math.max(1, w * max / big), Math.max(1, h * max / big));
                 });
             } else {
-                o.inSampleSize = 2;
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inSampleSize = 4;
                 try (InputStream in = getContentResolver().openInputStream(uri)) { b = BitmapFactory.decodeStream(in, null, o); }
             }
-            try (OutputStream out = new FileOutputStream(new File(getFilesDir(), name + ".jpg"))) {
-                b.compress(Bitmap.CompressFormat.JPEG, 88, out);
-            }
-            Sms.prefs(this).edit().putString(name + "V", String.valueOf(System.currentTimeMillis())).apply();
+            try (OutputStream out = new FileOutputStream(target)) { b.compress(Bitmap.CompressFormat.JPEG, 88, out); }
+            String version = String.valueOf(System.currentTimeMillis());
+            if (contact) {
+                JSONObject all = new JSONObject(Sms.prefs(this).getString("avatars", "{}"));
+                Sms.prefs(this).edit().putString("avatars", all.put(key, version).toString()).apply();
+            } else Sms.prefs(this).edit().putString(("wall".equals(kind) ? "wall" : "profile") + "V", version).apply();
+            main.post(changed);
         } catch (Exception e) {
             js("toast('تعذر فتح الصورة')");
         }
     }
+
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("picking", picking); }
 
     @Override protected void onActivityResult(int r, int code, Intent d) {
         if (r == ROLE && code == RESULT_OK) askPermissions();

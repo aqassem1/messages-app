@@ -17,6 +17,7 @@ jobs:
   # Installs the built APK on an emulator and opens it, to catch install failures and startup crashes.
   install-test:
     needs: apk
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

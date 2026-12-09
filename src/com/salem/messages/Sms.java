@@ -22,6 +22,30 @@ final class Sms {
         return null;
     }
 
+    private static volatile java.util.Map<String, String> names;
+
+    /** All contact names read in one query, so listing conversations does not query once per sender. */
+    static java.util.Map<String, String> names(Context c) {
+        java.util.Map<String, String> m = names;
+        if (m != null) return m;
+        m = new java.util.HashMap<>();
+        try (Cursor q = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{"display_name", "data1"}, null, null, null)) {
+            if (q == null) return m;
+            while (q.moveToNext())
+                if (q.getString(0) != null && q.getString(1) != null) m.put(key(q.getString(1)), q.getString(0));
+        } catch (Exception e) { return m; }
+        return names = m;
+    }
+
+    static void forgetNames() { names = null; }
+
+    static String hex(String s) {
+        StringBuilder out = new StringBuilder();
+        for (byte b : s.getBytes(java.nio.charset.StandardCharsets.UTF_8)) out.append(String.format("%02x", b & 0xff));
+        return out.toString();
+    }
+
     static String key(String number) {
         String d = number.replaceAll("[^0-9]", "");
         if (d.isEmpty()) return number.trim().toLowerCase();

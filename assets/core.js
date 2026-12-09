@@ -22,8 +22,11 @@ function h(tag,attrs,...kids){const e=document.createElement(tag);if(typeof attr
  for(const k of kids.flat())if(k!=null&&k!==false&&k!=='')e.append(k.nodeType?k:document.createTextNode(String(k)));return e}
 function icon(n,s=22,color,w=1.8){const t=document.createElement('template');t.innerHTML=`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;const e=t.content.firstChild;if(color)e.style.color=color;return e}
 
-const load=(k,d=[])=>{try{const v=N.get(k,'');return v?JSON.parse(v):d}catch(e){return d}},save=(k,v)=>N.set(k,JSON.stringify(v));
-const pref=(k,d)=>N.get(k,d),flag=(k,d='0')=>N.get(k,d)==='1';
+const mem=new Map();
+const getPref=(k,d)=>{let v=mem.get(k);if(v===undefined){v=N.get(k,'\u0001');mem.set(k,v)}return v==='\u0001'?d:v};
+const setPref=(k,v)=>{v=String(v);mem.set(k,v);N.set(k,v)};
+const load=(k,d=[])=>{try{const v=getPref(k,'');return v?JSON.parse(v):d}catch(e){return d}},save=(k,v)=>setPref(k,JSON.stringify(v));
+const pref=(k,d)=>getPref(k,d),flag=(k,d='0')=>getPref(k,d)==='1';
 const key=n=>{const d=String(n).replace(/\D/g,'');return d?d.slice(-9):String(n).trim().toLowerCase()};
 const has=(k,a)=>load(k).includes(key(a));
 function toggleIn(k,a){const l=load(k),x=key(a),i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1);save(k,l);return i<0}
@@ -37,13 +40,17 @@ function short(d){const a=new Date(d),b=new Date(),diff=(new Date(b.toDateString
 
 let view='home',args={},stack=[],refreshList=null,toastTimer=0;
 function go(v,a={}){closeSheet();if(v!==view||a.a!==args.a)stack.push([view,args]);if(['home','fav','contacts','settings'].includes(v))stack=v==='home'?[]:[['home',{}]];view=v;args=a;render()}
-function back(){const[v,a]=stack.pop()||['home',{}];view=v;args=a;render()}
-window.back=()=>{if(window.locked)return false;if(sheet.style.display==='flex'){closeSheet();return true}if(view!=='home'){back();return true}return false};
-function render(){closeSheet();refreshList=null;app.replaceChildren();app.className='';app.style.cssText='';
+function goBack(){const[v,a]=stack.pop()||['home',{}];view=v;args=a;render()}
+window.back=()=>{if(window.locked)return false;const i=document.getElementById('intro');if(i){i.remove();return true}
+ if(sheet.style.display==='flex'){closeSheet();return true}if(view==='chat'&&selected){selected=null;render();return true}if(view!=='home'){goBack();return true}return false};
+function render(){lastSig='';closeSheet();refreshList=null;app.replaceChildren();app.className='';app.style.cssText='';
  if((!N.hasPerms()||!N.isDefault())&&!window.skipped&&!['login','register','backup'].includes(view))return screens.permissions();
  (screens[view]||screens.home)()}
-window.refresh=()=>{if(view==='chat'&&refreshList)return refreshList();const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')){if(refreshList)refreshList();return}
- if(sheet.style.display==='flex')return;const s=app.querySelector('.scroll'),top=s?s.scrollTop:0;render();const n=app.querySelector('.scroll');if(n&&view!=='chat')n.scrollTop=top};
+let lastSig='';
+const signature=()=>[view,view==='chat'?N.messages(args.a):N.threads(),N.hasPerms(),N.isDefault(),...['held','sched','avatars','wallV','profileV'].map(k=>N.get(k,''))].join('|');
+window.refresh=()=>{mem.clear();const sig=signature();if(sig===lastSig)return;lastSig=sig;
+ if(view==='chat'&&refreshList)return refreshList();const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')){if(refreshList)refreshList();return}
+ if(sheet.style.display==='flex'){lastSig='';return}const s=app.querySelector('.scroll'),top=s?s.scrollTop:0;render();const n=app.querySelector('.scroll');if(n){if(n.fill)n.fill(top);n.scrollTop=top}};
 window.openPending=()=>{const p=N.pending();if(p)go('chat',{a:p})};
 window.toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,2600)};
 const soon=what=>()=>toast((what||'هذي الميزة')+' ما هي جاهزة في هذه النسخة');
@@ -54,7 +61,7 @@ sheet.onclick=e=>{if(e.target===sheet)closeSheet()};
 
 const on=v=>h('div','sw'+(v?' on':''));
 function row(ic,title,sub,end,fn,color){const r=h('div','row',h('div',{class:'ic',style:color?'color:'+color:''},icon(ic,19)),h('div','grow',h('div',{class:'t one',style:color?'color:'+color:''},title),sub?h('div','s one',sub):null),end===undefined?icon('chev',17,'#8d8995'):end);if(fn)r.onclick=fn;return r}
-function toggleRow(ic,title,sub,k,d='0'){return row(ic,title,sub,on(flag(k,d)),()=>{N.set(k,flag(k,d)?'0':'1');render()})}
+function toggleRow(ic,title,sub,k,d='0'){return row(ic,title,sub,on(flag(k,d)),()=>{setPref(k,flag(k,d)?'0':'1');render()})}
 const card=(...r)=>h('div','g card',...r);
 const H=t=>h('div','h',t);
 const menu=(title,items)=>openSheet(title?h('div',{class:'s',style:'text-align:center;margin-bottom:8px;white-space:pre-wrap'},title):null,card(...items.filter(Boolean).map(([ic,t,fn,color])=>row(ic,t,'',null,()=>{closeSheet();fn()},color))));
@@ -62,14 +69,19 @@ function ask(title,text,yes,fn,color){openSheet(h('div','c center',h('div',{clas
 function button(t,ic,fn,cls='gold',color){const b=h('div',{class:'btn '+cls,style:color&&cls!=='gold'?'color:'+color:''},ic?icon(ic,19):null,h('span',null,t));b.onclick=fn;return b}
 function rnd(ic,fn,cls='g',size=42,color){const b=h('div',{class:'round '+cls,style:`width:${size}px;height:${size}px`+(color?';color:'+color:'')},icon(ic,Math.round(size*.48)));if(fn)b.onclick=e=>{e.stopPropagation();fn()};return b}
 function field(ic,placeholder,type='text',value=''){const i=h('input',{type,placeholder,value,autocomplete:'off'});const f=h('div','g field',icon(ic,19),i);f.input=i;return f}
-function header(title,sub,...acts){return h('div','top r',rnd('back',back),h('div','grow',h('div','title one',title),sub?h('div','s one',sub):null),...acts)}
+function header(title,sub,...acts){return h('div','top r',rnd('back',goBack),h('div','grow',h('div','title one',title),sub?h('div','s one',sub):null),...acts)}
 function page(top,...kids){const s=h('div','scroll',...kids);s.style.paddingTop='8px';app.append(top,s);return s}
 
-let book=null,photos={};
-function contacts(){if(!book){book=JSON.parse(N.contacts());photos={};for(const c of book)if(c.photo)photos[key(c.number)]=c.photo}return book}
-function nameOf(a){const c=contacts().find(c=>key(c.number)===key(a));return c?c.name:a}
-function avatar(a,name,size=44){contacts();const p=photos[key(a)];const letter=/^[+\d(]/.test(name)?icon('user',Math.round(size*.5)):name.trim().charAt(0);
- return h('div',{class:'av',style:`width:${size}px;height:${size}px;font-size:${Math.round(size*.42)}px`},p?h('img',{src:'/photo?u='+encodeURIComponent(p),alt:''}):letter)}
+let book=null,names=new Map(),photos={};
+function contacts(){if(!book){book=JSON.parse(N.contacts());photos={};names=new Map();for(const c of book){const k=key(c.number);if(!names.has(k))names.set(k,c.name);if(c.photo)photos[k]=c.photo}}return book}
+function nameOf(a){contacts();return names.get(key(a))||a}
+function avatar(a,name,size=44){contacts();const k=key(a),own=load('avatars',{})[k],p=photos[k];const letter=/^[+\d(]/.test(name)?icon('user',Math.round(size*.5)):name.trim().charAt(0);
+ const src=own?'/user/contact?k='+encodeURIComponent(k)+'&v='+own:p?'/photo?u='+encodeURIComponent(p):'';
+ return h('div',{class:'av',style:`width:${size}px;height:${size}px;font-size:${Math.round(size*.42)}px`},src?h('img',{src,alt:'',loading:'lazy',decoding:'async'}):letter)}
+// Draw a long list a screenful at a time.
+function lazy(scroller,box,items,make,step=18){let n=0;const more=()=>{for(const x of items.slice(n,n+step))box.append(make(x));n+=step};more();
+ scroller.fill=top=>{while(n<items.length&&scroller.scrollHeight<top+scroller.clientHeight+200)more()};
+ scroller.onscroll=()=>{if(n<items.length&&scroller.scrollTop+scroller.clientHeight>scroller.scrollHeight-600)more()}}
 function myAvatar(size){const v=pref('profileV','');return h('div',{class:'av',style:`width:${size}px;height:${size}px`},v?h('img',{src:'/user/profile.jpg?'+v,alt:''}):icon('user',Math.round(size*.5)))}
 const ltr=t=>h('bdi',{dir:'ltr'},t);
 
