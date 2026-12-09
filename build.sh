@@ -8,7 +8,7 @@ JAR="$SDK/platforms/android-34/android.jar"
 rm -rf out && mkdir -p out/classes out/dex
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Debug
 "$BT/aapt2" compile --dir res -o out/res.zip
-"$BT/aapt2" link -o out/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets out/res.zip
+"$BT/aapt2" link -o out/base.apk -I "$JAR" --manifest AndroidManifest.xml --rename-manifest-package com.nuwa.rasael -A assets out/res.zip
 javac -encoding UTF-8 --release 11 -cp "$JAR" -d out/classes src/com/salem/messages/*.java
 "$BT/d8" --min-api 26 --lib "$JAR" --output out/dex $(find out/classes -name '*.class')
 (cd out/dex && zip -q ../base.apk classes.dex)
