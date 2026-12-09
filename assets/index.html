@@ -1,0 +1,101 @@
+<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-family:sans-serif}
+html,body{height:100%;overflow:hidden;background:#08070a;color:#fff}
+body{background:linear-gradient(180deg,#0d0d18,#08070a 30%)}
+#app{height:100%;display:flex;flex-direction:column;padding:14px 12px 10px;gap:9px}
+#list{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:9px}
+#list>*{flex:none}
+#app>input{flex:none}
+.g,.gold,button{position:relative;border-radius:22px;color:#fff;border:1px solid rgba(255,232,190,.22);background:linear-gradient(170deg,rgba(74,69,84,.9),rgba(28,26,34,.95) 48%,rgba(14,13,18,.96) 52%,rgba(30,27,34,.96));box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 4px 10px rgba(0,0,0,.45)}
+.gold{background:linear-gradient(180deg,#fff3cf,#efcd86 42%,#c1903c 54%,#e3ba68 82%,#f6dc9e);color:#241704;border-color:#fff0c8;font-weight:700}
+button{font-size:15px;min-height:46px;padding:0 16px}
+.r{display:flex;align-items:center;gap:11px}.grow{flex:1;min-width:0}
+.title{font-size:23px;font-weight:700;color:#ffdb95}
+.s{font-size:12px;color:#a8a3b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item{padding:11px 13px}.item b{font-size:15px;display:block;margin-bottom:3px}
+.av{width:44px;height:44px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:19px}
+.round{width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;flex:none;font-size:19px}
+.badge{min-width:22px;line-height:22px;border-radius:11px;text-align:center;font-size:12px}
+.msg{max-width:80%;padding:9px 14px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:none;transition:transform .15s}
+.out{align-self:flex-start;border-radius:20px 20px 6px 20px;font-weight:400}.in{align-self:flex-end;border-radius:20px 20px 20px 6px}
+.msg small{display:block;font-size:10px;opacity:.7;margin-top:3px}
+input,textarea{flex:1;min-width:0;background:#17151c;color:#fff;border:1px solid rgba(255,232,190,.22);border-radius:23px;padding:12px 17px;font-size:15px;outline:none;resize:none}
+nav{display:flex;gap:6px}nav button{flex:1;padding:0 4px;font-size:13px}
+#sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;padding:12px}
+#sheet>div{width:100%;max-height:85%;overflow-y:auto;display:flex;flex-direction:column;gap:7px;background:#141219;border-radius:26px;padding:12px;border:1px solid #ffffff22}
+#sheet p{font-size:13px;line-height:23px;padding:4px 8px;white-space:pre-wrap}
+</style></head><body><div id="app"></div><div id="sheet"><div></div></div>
+<script>
+const N=window.Native,app=document.getElementById('app'),sheet=document.getElementById('sheet');
+let view='home',who='',query='',reply='',draft='';
+const load=k=>{try{return JSON.parse(N.get(k,'[]'))}catch(e){return[]}},save=(k,v)=>N.set(k,JSON.stringify(v));
+// Message text comes from strangers: it is only ever added with textContent.
+function el(tag,cls,...kids){const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids)if(k!=null)e.append(k.nodeType?k:document.createTextNode(k));return e}
+function btn(t,fn,cls){const b=el('button',cls,t);b.onclick=fn;return b}
+const when=d=>new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const full=d=>new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
+const key=n=>{const d=n.replace(/\D/g,'');return d?d.slice(-9):n.toLowerCase()};
+function go(v,a){view=v;if(a!==undefined)who=a;query='';reply='';draft='';render()}
+window.back=()=>{if(sheet.style.display==='flex'){close();return true}if(view!=='home'){go('home');return true}return false};
+window.refresh=()=>{const a=document.activeElement;if(a&&a.id==='q')return list&&list();render()};
+window.openPending=()=>{const p=N.pending();if(p)go('chat',p)};
+let list=null;
+function close(){sheet.style.display='none'}
+function menu(items,text){const box=sheet.firstChild;box.replaceChildren();if(text)box.append(el('p','',text));
+ for(const[t,fn]of items)box.append(btn(t,()=>{close();fn()}));box.append(btn('إغلاق',close,'gold'));sheet.style.display='flex'}
+sheet.onclick=e=>{if(e.target===sheet)close()};
+function hold(node,fn){let t,x,y,dx=0;
+ node.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY;dx=0;t=setTimeout(()=>{t=0;fn()},500)};
+ node.ontouchmove=e=>{const mx=e.touches[0].clientX-x,my=e.touches[0].clientY-y;if(Math.abs(mx)>10||Math.abs(my)>10)clearTimeout(t);if(node.swipe&&Math.abs(mx)>Math.abs(my)){dx=Math.max(0,Math.min(mx,80));node.style.transform=`translateX(${dx}px)`}};
+ node.ontouchend=node.ontouchcancel=()=>{clearTimeout(t);node.style.transform='';if(dx>55)node.swipe();dx=0};
+ node.oncontextmenu=e=>e.preventDefault()}
+const avatar=n=>el('div','av g',/^[+\d]/.test(n)?'#':n.trim()[0]);
+function item(name,sub,end,fn){const r=el('div','g item r',avatar(name),el('div','grow',el('b','s',name),el('div','s',sub)),end);r.querySelector('b').style.cssText='color:#fff;font-size:15px';r.onclick=fn;return r}
+function head(title,sub,...acts){return el('div','r',view==='home'?null:btn('→',()=>go('home'),'round'),el('div','grow',el('div','title',title),sub?el('div','s',sub):null),...acts)}
+function nav(){const n=el('nav');for(const[v,t]of[['home','الرسائل'],['fav','المفضلة'],['new','＋ جديدة'],['contacts','الأسماء'],['settings','الإعدادات']])n.append(btn(t,()=>go(v),v===view?'gold':''));return n}
+function search(ph){const i=el('input');i.id='q';i.placeholder=ph;i.oninput=()=>{query=i.value.trim().toLowerCase();list()};return i}
+function trashMsg(m){if(!N.isDefault())return alert('اجعل التطبيق هو الافتراضي أولاً');const t=load('trash');t.push({...m,at:Date.now()});save('trash',t);if(!N.delete(String(m.id))){t.pop();save('trash',t);alert('تعذر الحذف')}render()}
+function block(a){if(!confirm('حظر '+a+'؟'))return;const b=load('blocked');b.push(a);save('blocked',b);go('home')}
+function render(){
+ const focused=!!document.activeElement&&document.activeElement.tagName==='TEXTAREA';
+ app.replaceChildren();list=null;const box=el('div');box.id='list';
+ if(!N.hasPerms()||!N.isDefault()){app.append(el('div','title','أهلاً بك'),el('div','grow'),el('p','','عشان يشتغل التطبيق عيّنه تطبيق الرسائل الافتراضي واسمح بالأذونات.\nملاحظة: هذه النسخة لا تستقبل رسائل الوسائط MMS.'),el('div','grow'),btn('تفعيل التطبيق',()=>N.setup(),'gold'));return}
+ if(view==='home'){const threads=JSON.parse(N.threads());
+  app.append(head('الرسائل','تواصل بلا حدود .. بكل أناقة',btn('⋮',()=>menu([['سلة المحذوفات',()=>go('trash')],['الحظر',()=>go('block')]]),'round')),search('ابحث في المحادثات...'),box,nav());
+  list=()=>{box.replaceChildren();for(const t of threads){if(query&&!(t.name+' '+t.body).toLowerCase().includes(query))continue;
+   const r=item(t.name,t.body,el('div','',el('div','s',when(t.date)),t.unread?el('div','badge gold',String(t.unread)):null),()=>go('chat',t.a));box.append(r)}
+   if(!box.children.length)box.append(el('p','s','لا توجد رسائل'))};list()}
+ else if(view==='chat'){const msgs=JSON.parse(N.messages(who)),c=JSON.parse(N.contacts()).find(c=>key(c.number)===key(who)),name=c?c.name:who;N.markRead(who);
+  const typing=focused;app.append(head(name,c?who:'',btn('📞',()=>N.call(who),'round')),box);
+  const quote=el('div','g item s');quote.style.display='none';
+  const input=el('textarea');input.rows=1;input.placeholder='اكتب رسالتك...';input.value=draft;input.oninput=()=>draft=input.value;
+  const showQuote=()=>{quote.style.display=reply?'block':'none';quote.textContent=reply?'↩ '+reply+'   ✕':''};quote.onclick=()=>{reply='';showQuote()};showQuote();
+  for(const m of msgs){const mineMsg=m.type!==1,mark=!mineMsg?'':m.type===5?' ⚠ فشل':m.type!==2?' 🕓':m.status===0?' ✓✓':' ✓';
+   const b=el('div','msg '+(mineMsg?'out gold':'in g'),m.body,el('small','',when(m.date)+mark));
+   b.swipe=()=>{reply=m.body.slice(0,60);showQuote();input.focus()};
+   hold(b,()=>menu([['رد',b.swipe],['معلومات الرسالة',()=>menu([],(mineMsg?'إلى: ':'من: ')+name+'\n'+(mineMsg?'أُرسلت: ':'وصلتك: ')+full(m.date)+(!mineMsg&&m.sent?'\nأرسلها: '+full(m.sent):'')+(mineMsg?'\nالحالة: '+(m.type===5?'فشل الإرسال':m.status===0?'وصلت للمستلم':m.type===2?'أُرسلت':'قيد الإرسال'):''))],
+    ['نسخ',()=>N.copy(m.body)],['إعادة توجيه',()=>{go('new');draft=m.body;render()}],['إضافة للمفضلة',()=>{const f=load('fav');f.push({a:who,name,body:m.body,date:m.date});save('fav',f)}],['حذف',()=>trashMsg(m)],...(mineMsg?[]:[['حظر المرسل',()=>block(who)]])]));
+   box.append(b)}
+  const send=btn('➤',()=>{let t=input.value.trim();if(!t)return;if(reply)t='↩ «'+reply+'»\n'+t;draft='';reply='';input.value='';N.send(who,t);render()},'round gold');
+  app.append(quote,el('div','r',input,send));box.scrollTop=box.scrollHeight;if(typing)input.focus()}
+ else if(view==='new'||view==='contacts'){const cs=JSON.parse(N.contacts()),fwd=draft;
+  app.append(head(view==='new'?'رسالة جديدة':'جهات الاتصال'),search('اكتب اسم أو رقم'),box,nav());
+  const open=n=>{go('chat',n);draft=fwd;render()};
+  list=()=>{box.replaceChildren();if(/^\+?[\d ]{3,}$/.test(query))box.append(item(query,'إرسال لهذا الرقم',null,()=>open(query.replace(/ /g,''))));
+   for(const c of cs){if(query&&!(c.name+' '+c.number).toLowerCase().includes(query))continue;box.append(item(c.name,c.number,null,()=>open(c.number)))}};list()}
+ else if(view==='fav'){const f=load('fav');app.append(head('المفضلة'),box,nav());
+  f.forEach((m,i)=>box.append(item(m.name,m.body,el('div','s',when(m.date)),()=>menu([['فتح المحادثة',()=>go('chat',m.a)],['إزالة من المفضلة',()=>{f.splice(i,1);save('fav',f);render()}]],m.body))));if(!f.length)box.append(el('p','s','لا توجد رسائل مفضلة'))}
+ else if(view==='trash'){let t=load('trash').filter(m=>Date.now()-m.at<30*864e5);save('trash',t);app.append(head('سلة المحذوفات','تُحذف بعد 30 يوم'),box);
+  t.forEach((m,i)=>box.append(item(m.a,m.body,el('div','s',when(m.date)),()=>menu([['استرجاع',()=>{if(N.restore(JSON.stringify(m))){t.splice(i,1);save('trash',t)}render()}],['حذف نهائي',()=>{if(confirm('حذف نهائي؟ لا يمكن التراجع')){t.splice(i,1);save('trash',t);render()}}]],m.body))));if(!t.length)box.append(el('p','s','السلة فارغة'))}
+ else if(view==='block'){const b=load('blocked'),held=load('held');app.append(head('الحظر والفلترة'),box);
+  for(const[k,t,d]of[['blockUnknown','منع الأرقام غير المحفوظة','0'],['allowCodes','السماح برموز التحقق','1']]){const on=N.get(k,d)==='1';box.append(btn(t+(on?' : مفعّل':' : متوقف'),()=>{N.set(k,on?'0':'1');render()},on?'gold':''))}
+  box.append(el('p','s','المحظورون'));b.forEach((a,i)=>box.append(item(a,'اضغط لإلغاء الحظر',null,()=>{if(confirm('إلغاء حظر '+a+'؟')){b.splice(i,1);save('blocked',b);render()}})));
+  box.append(el('p','s','رسائل محجوبة'));[...held].reverse().forEach(m=>box.append(item(m.a,m.body,el('div','s',when(m.date)),()=>menu([],m.a+'\n'+full(m.date)+'\n\n'+m.body))))}
+ else if(view==='settings'){app.append(head('الإعدادات'),box,nav());
+  box.append(btn('الحظر والفلترة',()=>go('block')),btn('سلة المحذوفات',()=>go('trash')),el('p','s','النسخ السحابي وتسجيل الدخول: لم تُضف بعد'))}
+}
+render();openPending();
+</script></body></html>
