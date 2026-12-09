@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Install, grant the SMS role, open the app, receive a message and fail on any crash.
-set -euo pipefail
+set -euxo pipefail
+trap 'echo "--- failed ---"; adb logcat -d 2>/dev/null | grep -E -A20 "FATAL EXCEPTION|AndroidRuntime" | tail -60' ERR
 P=com.nuwa.rasael
 adb install messages.apk
 adb shell cmd role add-role-holder android.app.role.SMS $P || true
 for x in READ_SMS SEND_SMS RECEIVE_SMS READ_CONTACTS POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$x; done
 adb logcat -c
 adb shell am start -W -n $P/com.salem.messages.MainActivity
-sleep 12
+sleep 20
+adb wait-for-device
 adb exec-out screencap -p > home.png
 adb emu sms send 0500000001 "test message"
 sleep 8
