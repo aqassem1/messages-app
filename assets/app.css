@@ -1,5 +1,7 @@
+@font-face{font-family:Plex;font-weight:400;src:url(fonts/IBMPlexSansArabic-Regular.ttf)}
+@font-face{font-family:Plex;font-weight:700;src:url(fonts/IBMPlexSansArabic-Bold.ttf)}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-html,body{height:100%;overflow:hidden;background:#08070a;color:#fff;font-family:sans-serif}
+html,body{height:100%;overflow:hidden;background:#08070a;color:#fff;font-family:Plex,sans-serif}
 body{background:linear-gradient(180deg,#0d0d18,#08070a 30%)}
 input,textarea{user-select:text;font-family:inherit}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}

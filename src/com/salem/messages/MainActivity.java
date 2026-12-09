@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
             if (path.equals("user/wall.jpg") || path.equals("user/profile.jpg"))
                 return new WebResourceResponse("image/jpeg", null, new FileInputStream(new File(getFilesDir(), path.substring(5))));
             String type = path.endsWith(".html") ? "text/html" : path.endsWith(".css") ? "text/css" : path.endsWith(".js") ? "application/javascript"
-                    : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".png") ? "image/png" : "image/jpeg";
+                    : path.endsWith(".ttf") ? "font/ttf" : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".png") ? "image/png" : "image/jpeg";
             return new WebResourceResponse(type, "utf-8", getAssets().open(path));
         } catch (Exception e) {
             return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
