@@ -8,7 +8,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.provider.CallLog;
 import android.provider.ContactsContract;
+import org.json.*;
 
 final class U {
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("p", Context.MODE_PRIVATE); }
@@ -30,6 +32,26 @@ final class U {
             if (q != null && q.moveToFirst()) return new String[]{q.getString(0), q.getString(1), q.getString(2)};
         } catch (Exception ignored) { }
         return null;
+    }
+
+    /** Android lets only the carrier keep a blocked call out of the log, so remove those rows ourselves. */
+    static void purgeBlocked(Context c) {
+        if (!has(c, Manifest.permission.READ_CALL_LOG) || !has(c, Manifest.permission.WRITE_CALL_LOG)) return;
+        try {
+            JSONArray blocked = new JSONArray(prefs(c).getString("blockedLog", "[]"));
+            if (blocked.length() == 0) return;
+            StringBuilder ids = new StringBuilder();
+            try (Cursor q = c.getContentResolver().query(CallLog.Calls.CONTENT_URI, new String[]{"_id", "number", "date"}, "type IN (5,6)", null, null)) {
+                while (q != null && q.moveToNext())
+                    for (int i = 0; i < blocked.length(); i++) {
+                        JSONObject o = blocked.getJSONObject(i);
+                        if (Math.abs(q.getLong(2) - o.optLong("t")) > 60000 || !key(q.getString(1)).equals(key(o.optString("n")))) continue;
+                        ids.append(ids.length() == 0 ? "" : ",").append(q.getLong(0));
+                        break;
+                    }
+            }
+            if (ids.length() > 0) c.getContentResolver().delete(CallLog.Calls.CONTENT_URI, "_id IN (" + ids + ")", null);
+        } catch (Exception ignored) { }
     }
 
     static void channels(Context c) {

@@ -54,7 +54,9 @@ adb emu gsm call 0533334444; sleep 8
 shot 7-blocked
 check "unknown caller was blocked and recorded" "adb shell run-as $P cat shared_prefs/p.xml | grep blockedLog"
 check "blocked call not left in the call log" "! adb shell content query --uri content://call_log/calls --projection number | grep 0533334444"
-adb emu gsm cancel 0533334444; sleep 2
+adb emu gsm cancel 0533334444; sleep 4
+adb shell content query --uri content://call_log/calls --projection number:type:date
+check "blocked call still gone after hanging up" "! adb shell content query --uri content://call_log/calls --projection number | grep 0533334444"
 
 echo "--- tel link"
 timeout 60 adb shell am start -W -a android.intent.action.DIAL -d tel:0112223333 $P; sleep 6

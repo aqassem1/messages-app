@@ -121,6 +121,7 @@ class Bridge {
     // ---- call log
 
     @JavascriptInterface public String log(int limit) {
+        U.purgeBlocked(a);
         JSONArray out = new JSONArray();
         if (U.has(a, Manifest.permission.READ_CALL_LOG)) try (Cursor q = a.getContentResolver().query(CallLog.Calls.CONTENT_URI,
                 new String[]{"_id", "number", "type", "date", "duration", "name"}, null, null, "date DESC")) {

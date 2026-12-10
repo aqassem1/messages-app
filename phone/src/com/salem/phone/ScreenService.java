@@ -1,5 +1,8 @@
 package com.salem.phone;
 
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.telecom.Call;
 import android.telecom.CallScreeningService;
 import android.telephony.TelephonyManager;
@@ -19,6 +22,11 @@ public class ScreenService extends CallScreeningService {
             record(number, why);
         }
         respondToCall(d, r.build());
+        if (why != null) {
+            Context app = getApplicationContext();
+            Handler h = new Handler(Looper.getMainLooper());
+            for (long wait : new long[]{1500, 5000}) h.postDelayed(() -> U.purgeBlocked(app), wait);
+        }
     }
 
     private String reason(String number) throws JSONException {
