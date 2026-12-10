@@ -47,6 +47,7 @@ final class Sms {
     }
 
     static String key(String number) {
+        if (number.matches("(?s).*\\p{L}.*")) return number.trim().toLowerCase();
         String d = number.replaceAll("[^0-9]", "");
         if (d.isEmpty()) return number.trim().toLowerCase();
         return d.length() > 9 ? d.substring(d.length() - 9) : d;
@@ -74,25 +75,25 @@ final class Sms {
         v.put("status", Telephony.Sms.STATUS_NONE);
         if (sub >= 0) v.put("sub_id", sub);
         Uri uri = c.getContentResolver().insert(Telephony.Sms.CONTENT_URI, v);
-        if (uri == null) return;
         try {
             SmsManager m = sub >= 0 ? SmsManager.getSmsManagerForSubscriptionId(sub) : SmsManager.getDefault();
             ArrayList<String> parts = m.divideMessage(body);
             ArrayList<PendingIntent> sent = new ArrayList<>(), delivered = new ArrayList<>();
             for (int i = 0; i < parts.size(); i++) {
                 boolean last = i == parts.size() - 1;
-                sent.add(last ? status(c, uri, "sent") : null);
-                delivered.add(last ? status(c, uri, "delivered") : null);
+                sent.add(status(c, uri, last ? "sent" : "part" + i));
+                delivered.add(last && uri != null ? status(c, uri, "delivered") : null);
             }
             m.sendMultipartTextMessage(address, null, parts, sent, delivered);
         } catch (Exception e) {
             ContentValues f = new ContentValues();
             f.put("type", Telephony.Sms.MESSAGE_TYPE_FAILED);
-            c.getContentResolver().update(uri, f, null, null);
+            if (uri != null) c.getContentResolver().update(uri, f, null, null);
         }
     }
 
     private static PendingIntent status(Context c, Uri uri, String what) {
+        if (uri == null) return null;
         Intent i = new Intent(c, StatusReceiver.class).setAction(what).setData(uri);
         return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

@@ -28,7 +28,9 @@ const getPref=(k,d)=>{let v=mem.get(k);if(v===undefined){v=N.get(k,'\u0001');mem
 const setPref=(k,v)=>{v=String(v);mem.set(k,v);N.set(k,v)};
 const load=(k,d=[])=>{try{const v=getPref(k,'');return v?JSON.parse(v):d}catch(e){return d}},save=(k,v)=>setPref(k,JSON.stringify(v));
 const pref=(k,d)=>getPref(k,d),flag=(k,d='0')=>getPref(k,d)==='1';
-const key=n=>{const d=String(n).replace(/\D/g,'');return d?d.slice(-9):String(n).trim().toLowerCase()};
+const digits=s=>String(s).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);
+const isName=a=>/\p{L}/u.test(a);
+const key=n=>{if(isName(n))return String(n).trim().toLowerCase();const d=digits(n).replace(/\D/g,'');return d?d.slice(-9):String(n).trim().toLowerCase()};
 const has=(k,a)=>load(k).includes(key(a));
 function toggleIn(k,a){const l=load(k),x=key(a),i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1);save(k,l);return i<0}
 
@@ -43,7 +45,7 @@ let view='home',args={},stack=[],refreshList=null,toastTimer=0;
 function go(v,a={}){closeSheet();if(v!==view||a.a!==args.a)stack.push([view,args]);if(['home','fav','contacts','settings'].includes(v))stack=v==='home'?[]:[['home',{}]];view=v;args=a;render()}
 function goBack(){const[v,a]=stack.pop()||['home',{}];view=v;args=a;render()}
 window.back=()=>{if(window.locked)return false;const i=document.getElementById('intro');if(i){i.remove();return true}
- if(sheet.style.display==='flex'){closeSheet();return true}if(view==='chat'&&selected){selected=null;render();return true}if(view!=='home'){goBack();return true}return false};
+ if(sheet.style.display==='flex'){closeSheet();return true}if(view==='chat'&&emojiOpen){emojiOpen=false;const p=app.querySelector('.epanel');if(p)p.remove();return true}if(view==='chat'&&selected){selected=null;render();return true}if(view!=='home'){goBack();return true}return false};
 function render(){lastSig='';closeSheet();refreshList=null;app.replaceChildren();app.className='';app.style.cssText='';
  if((!N.hasPerms()||!N.isDefault())&&!window.skipped&&!['login','register','backup'].includes(view))return screens.permissions();
  (screens[view]||screens.home)()}
@@ -52,7 +54,7 @@ const signature=()=>[view,view==='chat'?N.messages(args.a):N.threads(),N.hasPerm
 window.refresh=()=>{mem.clear();const sig=signature();if(sig===lastSig)return;lastSig=sig;
  if(view==='chat'&&refreshList)return refreshList();const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')){if(refreshList)refreshList();return}
  if(sheet.style.display==='flex'){lastSig='';return}const s=app.querySelector('.scroll'),top=s?s.scrollTop:0;render();const n=app.querySelector('.scroll');if(n){if(n.fill)n.fill(top);n.scrollTop=top}};
-window.openPending=()=>{const p=N.pending();if(p)go('chat',{a:p})};
+window.openPending=()=>{const p=N.pending(),t=N.shared();if(p){if(t)setPref('draft_'+key(p),t);go('chat',{a:p})}else if(t)go('new',{forward:t})};
 window.toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,2600)};
 const soon=what=>()=>toast((what||'هذي الميزة')+' ما هي جاهزة في هذه النسخة');
 

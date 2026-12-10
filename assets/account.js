@@ -73,8 +73,8 @@ function showLock(){if(lockEl||!pref('pin',''))return;window.locked=true;closeSh
  const finger=flag('bio','1')&&N.canBiometric()?()=>N.biometric():null;
  lockEl=h('div','lockscreen',keypad('رسائلك مقفلة','أدخل الرمز'+(finger?' أو استخدم البصمة':''),async c=>{const[salt,hash]=pref('pin','').split('.');const x=await hashPin(c,salt);if(x===hash)window.unlocked();else toast('الرمز خطأ')},finger));document.body.append(lockEl);if(finger)finger()}
 window.unlocked=()=>{if(lockEl)lockEl.remove();lockEl=null;window.locked=false;leftAt=0};
-window.paused=()=>{if(!window.locked)leftAt=Date.now()};
-window.resumed=()=>{book=null;mem.clear();if(leftAt&&Date.now()-leftAt>=+pref('lockAfter','0')*1000)showLock();leftAt=0;window.refresh()};
+window.paused=()=>{window.away=true;if(!window.locked)leftAt=Date.now()};
+window.resumed=()=>{book=null;mem.clear();if(leftAt&&Date.now()-leftAt>=+pref('lockAfter','0')*1000)showLock();leftAt=0;window.away=false;window.refresh();if(view==='chat'&&!window.locked)markRead(args.a)};
 screens.lockset=()=>{const enabled=!!pref('pin','');
  const setPin=()=>{let first='';const holder=h('div');const ask2=()=>holder.replaceChildren(keypad(first?'أعد كتابة الرمز':'اختر رمز من 4 أرقام','',async c=>{if(!first){first=c;ask2();return}if(c!==first){first='';toast('الرمزين ما تطابقوا');ask2();return}const salt=b64(crypto.getRandomValues(new Uint8Array(12))).replace(/\./g,'');setPref('pin',salt+'.'+await hashPin(c,salt));closeSheet();toast('تفعّل القفل');render()}));ask2();openSheet(holder)};
  const after={'0':'فوراً','60':'بعد دقيقة','300':'بعد 5 دقائق'};
