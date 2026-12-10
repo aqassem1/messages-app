@@ -18,7 +18,8 @@ timeout 60 adb shell am start -W -n $A; sleep 8
 check "opens with no permissions" pid
 shot 1-fresh
 for p in CALL_PHONE READ_PHONE_STATE ANSWER_PHONE_CALLS READ_CONTACTS WRITE_CONTACTS READ_CALL_LOG WRITE_CALL_LOG POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$p; done
-adb shell cmd role add-role-holder android.app.role.DIALER $P
+adb shell cmd role add-role-holder android.app.role.DIALER $P; sleep 8
+adb shell cmd role get-role-holders android.app.role.DIALER
 check "became default phone app" "adb shell cmd role get-role-holders android.app.role.DIALER | grep $P"
 adb shell am force-stop $P
 timeout 60 adb shell am start -W -n $A; sleep 7
