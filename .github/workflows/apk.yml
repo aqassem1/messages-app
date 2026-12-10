@@ -26,8 +26,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: messages-apk}
       - run: |
-          git worktree add /tmp/old 3a62f78
-          bash /tmp/old/build.sh && cp /tmp/old/out/messages.apk old.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2

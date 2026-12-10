@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-# Fresh install with no permissions, as on a real phone: previous build first, then the new one.
-set -x
-run() {
-  adb uninstall com.nuwa.rasael >/dev/null 2>&1
-  adb install "$1"
-  adb logcat -c
-  timeout 60 adb shell am start -W -n com.nuwa.rasael/com.salem.messages.MainActivity
-  sleep 7
-  timeout 30 adb logcat -d > log.txt
-  echo "=== RESULT $1"
-  grep -A14 "FATAL EXCEPTION" log.txt | head -24
-  grep -E "CONSOLE|ANR in" log.txt | head -8
-  echo "PID:$(timeout 20 adb shell pidof com.nuwa.rasael)"
-  echo "=== END $1"
-}
-run old.apk
-run messages.apk
+# Fresh install without permissions, then as default SMS app with an incoming message.
+P=com.nuwa.rasael
+A=$P/com.salem.messages.MainActivity
+adb install messages.apk
+adb logcat -c
+timeout 60 adb shell am start -W -n $A
+sleep 8
+echo "FRESH PID:$(timeout 20 adb shell pidof $P)"
+for p in READ_SMS SEND_SMS RECEIVE_SMS READ_CONTACTS POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$p; done
+adb shell cmd role add-role-holder android.app.role.SMS $P
+adb shell am force-stop $P
+timeout 60 adb shell am start -W -n $A
+sleep 6
+timeout 20 adb emu sms send STC1 hello-from-stc
+sleep 3
+timeout 20 adb emu sms send +966500000001 salam
+sleep 4
+timeout 60 adb shell am start -W -a android.intent.action.SENDTO -d smsto:+966500000001 $P
+sleep 5
+echo "DEFAULT PID:$(timeout 20 adb shell pidof $P)"
+timeout 30 adb shell content query --uri content://sms/inbox --projection address:body:read
+timeout 30 adb logcat -d > log.txt
+echo "=== ERRORS"
+grep -A14 "FATAL EXCEPTION" log.txt | head -30
+grep -E "CONSOLE|ANR in" log.txt | head -10
+echo "=== END"
