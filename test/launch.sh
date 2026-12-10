@@ -4,6 +4,8 @@ P=com.nuwa.rasael
 A=$P/com.salem.messages.MainActivity
 adb install messages.apk
 adb logcat -c
+adb logcat > log.txt 2>&1 &
+LC=$!
 timeout 60 adb shell am start -W -n $A
 sleep 8
 echo "FRESH PID:$(timeout 20 adb shell pidof $P)"
@@ -20,8 +22,9 @@ timeout 60 adb shell am start -W -a android.intent.action.SENDTO -d smsto:+96650
 sleep 5
 echo "DEFAULT PID:$(timeout 20 adb shell pidof $P)"
 timeout 30 adb shell content query --uri content://sms/inbox --projection address:body:read
-timeout 30 adb logcat -d > log.txt
+sleep 2; kill $LC
 echo "=== ERRORS"
 grep -A14 "FATAL EXCEPTION" log.txt | head -30
 grep -E "CONSOLE|ANR in" log.txt | head -10
+grep -E "RoleManager|PermissionPolicy|Process com.nuwa|com.nuwa.rasael.*(died|crash)|F DEBUG|lowmemorykiller" log.txt | head -30
 echo "=== END"
