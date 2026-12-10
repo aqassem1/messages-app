@@ -64,6 +64,8 @@ timeout 60 adb shell am start -W -a android.intent.action.DIAL -d tel:0112223333
 shot 8-dial
 check "app alive at the end" pid
 sleep 2; kill $LC
+echo "=== PROCESS"; grep -E "Process com.nuwa|ActivityManager.*com.nuwa|Start proc.*nuwa|lowmemorykiller|F DEBUG" log.txt | tail -40 | cut -c1-200
+timeout 20 adb shell pidof $P; telecom | head -5
 echo "=== ERRORS"
 grep -A16 "FATAL EXCEPTION" log.txt | head -40
 grep -E "CONSOLE|ANR in" log.txt | head -20
