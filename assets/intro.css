@@ -1,13 +1,12 @@
 #intro{position:fixed;inset:0;z-index:99;background:#030201;overflow:hidden;animation:iout .45s 3.55s forwards}
 #intro .stage{position:absolute;left:50%;top:50%;width:max(100vw,48.8vh);aspect-ratio:852/1746;transform:translate(-50%,-50%);animation:ifade 3.6s cubic-bezier(.15,.7,.25,1) both}
 #intro img,#intro svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-#intro svg{mix-blend-mode:screen}
 #intro .pt{fill:#ffd486;animation:ifloat 2s linear infinite}
 #intro .dot{fill:url(#g);opacity:0;animation:idot 1.1s ease-in-out infinite}
 #intro .comet{stroke-dasharray:130 1130;animation:icomet 1.7s linear infinite}
 #intro .c2{stroke-dasharray:60 1200}
 #intro .wave{animation:iwave 2.2s .3s ease-in-out infinite both}
-#intro .shine{position:absolute;left:26%;top:52%;width:50%;height:7%;background:linear-gradient(105deg,transparent 40%,rgba(255,244,214,.75) 50%,transparent 60%) 150% 0/250% 100% no-repeat;mix-blend-mode:overlay;animation:ishine 1.5s .9s ease-in-out infinite}
+#intro .shine{position:absolute;left:26%;top:52%;width:50%;height:7%;background:linear-gradient(105deg,transparent 40%,rgba(255,244,214,.75) 50%,transparent 60%) 150% 0/250% 100% no-repeat;animation:ishine 1.5s .9s ease-in-out infinite}
 #intro .bar{position:absolute;left:33%;width:34%;top:71.5%;height:4px;border-radius:2px;background:#2a2730;overflow:hidden}
 #intro .bar i{display:block;height:100%;width:100%;border-radius:2px;background:linear-gradient(90deg,#c1903c,#efcd86 60%,#fff3cf);transform-origin:right;animation:ibar 3.3s cubic-bezier(.4,.1,.3,1) both}
 @keyframes ifade{0%{opacity:0;transform:translate(-50%,-50%) scale(1.16)}18%{opacity:1}100%{opacity:1;transform:translate(-50%,-50%)}}

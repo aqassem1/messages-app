@@ -1,5 +1,6 @@
 'use strict';
 const N=window.Native,app=document.getElementById('app'),sheet=document.getElementById('sheet');
+window.onerror=(m,src,line)=>{const d=document.createElement('div');d.style.cssText='position:fixed;inset:auto 12px 90px;z-index:99;background:#400;color:#fff;border-radius:14px;padding:12px;font-size:12px;direction:ltr';d.textContent=m+' @'+String(src).split('/').pop()+':'+line;document.body.append(d)};
 const API='https://messages-api.luxe-boutique.workers.dev';
 const ICONS={back:'<path d="M9 5l7 7-7 7"/>',chev:'<path d="M15 5l-7 7 7 7"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/>',
 lock:'<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 018 0v3"/>',cloud:'<path d="M7 18a4.5 4.5 0 01-.5-9 6 6 0 0111.5 1.5A3.8 3.8 0 0117.5 18z"/><path d="M12 15V9m-3 3l3-3 3 3"/>',

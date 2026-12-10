@@ -44,8 +44,35 @@ public class MainActivity extends Activity {
         @Override public void onChange(boolean self) { Sms.forgetNames(); observer.onChange(self); }
     };
 
+    private boolean watchingSms, watchingContacts;
+
+    /** Android refuses to watch a provider before its permission is granted, so register each one only then. */
+    private void watch() {
+        try {
+            if (!watchingSms && has(Manifest.permission.READ_SMS)) {
+                getContentResolver().registerContentObserver(Uri.parse("content://mms-sms/"), true, observer);
+                watchingSms = true;
+            }
+            if (!watchingContacts && has(Manifest.permission.READ_CONTACTS)) {
+                getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, contactsObserver);
+                watchingContacts = true;
+            }
+        } catch (SecurityException ignored) { }
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        try { start(b); }
+        catch (Throwable e) { // show the reason on screen instead of closing silently
+            android.widget.TextView t = new android.widget.TextView(this);
+            t.setTextIsSelectable(true);
+            t.setPadding(40, 80, 40, 40);
+            t.setText("تعذر فتح التطبيق، صوّر هذي الشاشة:\n\n" + android.util.Log.getStackTraceString(e));
+            setContentView(t);
+        }
+    }
+
+    private void start(Bundle b) {
         read(getIntent());
         if (b != null) picking = b.getString("picking", "");
         getWindow().setBackgroundDrawable(new ColorDrawable(0xff08070a));
@@ -65,9 +92,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Native");
         web.loadUrl("https://" + HOST + "/index.html");
         setContentView(web);
-        getContentResolver().registerContentObserver(Uri.parse("content://mms-sms/"), true, observer);
-        getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, contactsObserver);
-        new Thread(() -> new Bridge().threads()).start();
+        watch();
         Scheduler.armAll(this);
     }
 
@@ -101,10 +126,12 @@ public class MainActivity extends Activity {
         ownDialog = false;
         threadsCache = null;
         Sms.forgetNames();
+        watch();
         js("window.resumed&&resumed()");
     }
-    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { threadsCache = null; Sms.forgetNames(); js("window.refresh&&refresh()"); }
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) { threadsCache = null; Sms.forgetNames(); watch(); js("window.refresh&&refresh()"); }
     @Override public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("window.back?back():false", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
     }
 
