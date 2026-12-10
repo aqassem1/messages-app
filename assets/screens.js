@@ -50,23 +50,23 @@ function homeMenu(){menu('',[['users','مجموعة جديدة',soon('المجم
  ['clock','الرسائل المجدولة',()=>go('schedule')],['block','الحظر والفلترة',()=>go('block')],['trash','سلة المحذوفات',()=>go('trash')],['gear','الإعدادات',()=>go('settings')]])}
 
 // ---- chat ----
-let reply='',selected=null,limit=60,sim=-1,findText='';
+let emojiOpen=false,reply='',selected=null,limit=60,sim=-1,findText='';
 function sims(){try{return JSON.parse(N.sims())}catch(e){return[]}}
 function mark(m){if(m.type===1)return null;if(m.type===5)return h('span',{style:'color:#b3261e;font-weight:700'},'فشل ⚠');if(m.type!==2)return icon('clock',12);return m.status===0?icon('checks',16,'#3d2a08',2.4):icon('check',14,'#3d2a08',2.4)}
 function sendText(a,text){N.send(a,text,sim)}
 screens.chat=()=>{
- const a=args.a,name=nameOf(a),dk=key(a);if(args.fresh!==false){reply='';selected=null;limit=60;findText='';args.fresh=false;sim=+pref('sim_'+dk,pref('sim','-1'))}
- markRead(a);app.className='chat';wall(a);
+ const a=args.a,name=nameOf(a),dk=key(a);if(args.fresh!==false){reply='';selected=null;limit=60;findText='';emojiOpen=false;args.fresh=false;sim=+pref('sim_'+dk,pref('sim','-1'))}
+ if(!window.away&&!window.locked)markRead(a);app.className='chat';wall(a);
  let msgs=JSON.parse(N.messages(a));
  const who=h('div','r grow',avatar(a,name,46),h('div','grow',h('div',{class:'t one',style:'font-size:16px'},name),name!==a?h('div','s one',ltr(a)):null));who.onclick=()=>go('contact',{a});
- const top=h('div','top r',rnd('back',goBack),who,rnd('phone',()=>N.call(a)),rnd('more',()=>chatMenu(a,msgs)));top.style.gap='8px';
+ const top=h('div','top r',rnd('back',goBack),who,isName(a)?null:rnd('phone',()=>N.call(a)),rnd('more',()=>chatMenu(a,msgs)));top.style.gap='8px';
  const list=h('div','msgs'),s=h('div','scroll',list);app.append(top);
  const pin=load('pinMsg',{})[dk];if(pin){const p=h('div',{class:'g item',style:'margin:8px 12px 0;padding:8px 13px;border-radius:16px'},icon('pin',16,'#ffd88f'),h('div','s one grow','رسالة مثبتة: '+pin.body),icon('x',15));p.onclick=()=>{const m=load('pinMsg',{});delete m[dk];save('pinMsg',m);render()};app.append(p)}
  app.append(s);
  const draw=()=>{list.replaceChildren();let shown=findText?msgs.filter(m=>m.body.toLowerCase().includes(findText)):msgs;
   if(shown.length>limit){const more=h('div','g day','عرض الأقدم');more.onclick=()=>{limit+=150;draw()};list.append(more);shown=shown.slice(-limit)}
   let day='';for(const m of shown){const d=dayName(m.date);if(d!==day){day=d;list.append(h('div','g day',d))}
-   const mine=m.type!==1,b=h('div','bubble '+(mine?'gold mine':'g theirs')+(selected&&selected.has(m.id)?' sel':''),h('div',null,m.body),h('div','meta',h('span',null,clock(m.date)),mark(m)));
+   const mine=m.type!==1,b=h('div','bubble '+(mine?'gold mine':'g theirs')+(selected&&selected.has(m.id)?' sel':''),h('div',onlyEmoji(m.body)?'jumbo':null,m.body),h('div','meta',h('span',null,clock(m.date)),mark(m)));
    b.onclick=()=>{if(selected){selected.has(m.id)?selected.delete(m.id):selected.add(m.id);if(!selected.size)selected=null;bottom();draw()}else if(m.type===5)ask('فشل الإرسال','تبي ترسلها مرة ثانية؟','إعادة الإرسال',()=>{N.delete(String(m.id));sendText(a,m.body);render()})};
    hold(b,()=>{if(!selected)msgMenu(a,name,m,draw,bottom)},()=>{reply=m.body.slice(0,60);bottom()});list.append(mine?b:h('div','incoming',avatar(a,name,36),b))}
   if(!msgs.length)list.append(h('div','g day','ابدأ المحادثة'))};
@@ -74,21 +74,28 @@ screens.chat=()=>{
  const bottom=()=>{foot.replaceChildren();
   if(selected){foot.append(h('div','r',h('div','grow t',selected.size+' محددة'),rnd('copy',()=>{N.copy(msgs.filter(m=>selected.has(m.id)).map(m=>m.body).join('\n'));toast('تم النسخ');selected=null;bottom();draw()}),
     rnd('trash',()=>ask('حذف الرسائل المحددة؟','تروح لسلة المحذوفات','حذف',()=>{trashAll(msgs.filter(m=>selected.has(m.id)));selected=null;render()}),'g',42,'#ff8a7a'),rnd('x',()=>{selected=null;bottom();draw()})));return}
+  if(isName(a)){foot.append(h('div',{class:'s',style:'text-align:center;padding:10px'},'هذا مرسل باسم، ما تقدر ترد عليه'));return}
   if(reply){const q=h('div',{class:'g item',style:'padding:8px 13px;border-radius:16px;margin-bottom:7px'},icon('reply',16,'#ffd88f'),h('div','s one grow',reply),icon('x',15));q.onclick=()=>{reply='';bottom()};foot.append(q)}
   const input=h('textarea',{rows:1,placeholder:'اكتب رسالتك...',value:pref('draft_'+dk,'')});
   const grow=()=>{input.style.height='28px';input.style.height=Math.min(96,input.scrollHeight)+'px'};
-  input.oninput=()=>{setPref('draft_'+dk,input.value);grow()};
+  const count=h('div','segs');const parts=()=>{const n=input.value?N.segments(input.value):1;count.textContent=n>1?'بتنرسل على '+n+' رسائل SMS':''};
+  input.oninput=()=>{setPref('draft_'+dk,input.value);grow();parts()};
   const text=()=>{let t=input.value.trim();if(t&&reply)t='↩ «'+reply+'»\n'+t;return t};
   const clear=()=>{reply='';input.value='';setPref('draft_'+dk,'')};
   const send=rnd('send',()=>{const t=text();if(!t)return;if(!N.isDefault()||!N.hasPerms())return toast('فعّل التطبيق كتطبيق الرسائل الافتراضي أولاً');clear();sendText(a,t);render()},'gold',50);
   hold(send,()=>{const t=text();if(!t)return toast('اكتب الرسالة ثم اضغط مطولاً للجدولة');scheduleSheet(a,t,()=>{clear();bottom()})});
   const mic=rnd('mic',soon('الرسائل الصوتية'),'g',50);
-  const emo=icon('smile',26);emo.onclick=()=>emojiSheet(e=>{input.value+=e;input.oninput()});
+  const emo=icon('smile',26,emojiOpen?'#fff':null);emo.onclick=()=>{emojiOpen=!emojiOpen;if(document.activeElement)document.activeElement.blur();bottom()};
+  input.onfocus=()=>{if(emojiOpen){emojiOpen=false;const p=foot.querySelector('.epanel');if(p)p.remove()}};
+  // inserted at the cursor; a sticker goes on its own lines
+  const add=e=>{const a0=input.selectionStart,b0=input.selectionEnd;if(e.includes('\n')&&a0&&input.value[a0-1]!=='\n')e='\n'+e;input.setRangeText(e,a0,b0,'end');input.oninput()};
+  const erase=()=>{const at=input.selectionStart;if(input.selectionEnd>at)input.setRangeText('');else{const head=[...new Intl.Segmenter().segment(input.value.slice(0,at))];const last=head.pop();if(last)input.setRangeText('',last.index,at,'end')}input.oninput()};
   const sl=sims(),extra=icon('image',25);extra.onclick=()=>menu('',[['image','إرسال صورة',soon('إرسال الصور MMS')],['mic','رسالة صوتية',soon('الرسائل الصوتية')],['clock','جدولة الرسالة',()=>{const t=text();if(!t)return toast('اكتب الرسالة أولاً');scheduleSheet(a,t,()=>{clear();bottom()})}],
     sl.length>1&&['sim','اختيار الشريحة',()=>simSheet(dk)]]);
-  foot.append(h('div','inbar',send,mic,h('div','g box',emo,extra,input)));grow()};
+  foot.append(count,h('div','inbar',send,mic,h('div','g box',emo,extra,input)));grow();parts();
+  if(emojiOpen){foot.append(emojiPanel(add,erase,()=>{emojiOpen=false;bottom()}));s.scrollTop=s.scrollHeight}};
  draw();bottom();s.scrollTop=s.scrollHeight;
- refreshList=()=>{const end=s.scrollHeight-s.scrollTop-s.clientHeight<60;msgs=JSON.parse(N.messages(a));markRead(a);draw();if(end)s.scrollTop=s.scrollHeight}};
+ refreshList=()=>{const end=s.scrollHeight-s.scrollTop-s.clientHeight<60;msgs=JSON.parse(N.messages(a));if(!window.away&&!window.locked)markRead(a);draw();if(end)s.scrollTop=s.scrollHeight}};
 
 function wall(a){const w=load('wallBy',{})[key(a)]||pref('wall','');const dim=+pref('dim','40')/100;
  if(w==='gallery')app.style.background=`linear-gradient(rgba(0,0,0,${dim}),rgba(0,0,0,${dim})),url("/user/wall.jpg?${pref('wallV','')}") center/cover`;else if(w&&WALLS[w])app.style.background=WALLS[w];
@@ -104,8 +111,6 @@ function chatMenu(a,msgs){const muted=has('muted',a);menu(nameOf(a),[['user','ب
  [muted?'bell':'mute',muted?'إلغاء الكتم':'كتم الإشعارات',()=>{toggleIn('muted',a);toast(muted?'رجعت الإشعارات':'انكتمت')}],['image','خلفية هذه المحادثة',()=>go('profile',{a})],['clock','الرسائل المجدولة',()=>go('schedule')],
  ['block',has('blockedKeys',a)?'إلغاء الحظر':'حظر',()=>block(a)],['trash','حذف المحادثة',()=>deleteThread(a),'#ff8a7a']])}
 
-const EMOJI='😀 😂 😍 🥰 😎 🤔 😢 😡 👍 👏 🙏 💪 ❤️ 🌹 🎉 🔥 ✨ ☕ 🌙 ⭐ 😴'.split(' ');
-function emojiSheet(add){const g=h('div','emo');for(const e of EMOJI){const d=h('div',null,e);d.onclick=()=>add(e);g.append(d)}openSheet(H('الإيموجي'),g)}
 function simSheet(dk){openSheet(H('أرسل من'),card(...sims().map(s=>row('sim',s.name,s.number||'',sim===s.id?icon('check',19,'#ffd88f'):null,()=>{sim=s.id;setPref('sim_'+dk,String(s.id));closeSheet();toast('بنرسل من '+s.name)}))))}
 function pad2(n){return String(n).padStart(2,'0')}
 const localValue=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
@@ -123,7 +128,7 @@ screens.info=()=>{const a=args.a,m=JSON.parse(N.messages(a)).find(m=>m.id===args
 // ---- new message, contacts, contact ----
 function openChat(a,forward){if(forward)setPref('draft_'+key(a),forward);go('chat',{a})}
 function peopleList(box,q,pick,actions){box.replaceChildren();const cs=contacts().filter(c=>!q||(c.name+' '+c.number).toLowerCase().includes(q));
- const num=q.replace(/[\s()-]/g,'');if(/^\+?\d{3,}$/.test(num))box.append(card(row('mail','إرسال إلى '+num,'رقم جديد',icon('chev',17),()=>pick(num))));
+ const num=digits(q).replace(/[\s()-]/g,'');if(/^\+?\d{3,}$/.test(num))box.append(card(row('mail','إرسال إلى '+num,'رقم جديد',icon('chev',17),()=>pick(num))));
  const shown=cs.slice(0,q?60:150);let letter='',group=null;
  for(const c of shown){/* search narrows the rest */const l=c.name.trim().charAt(0).toUpperCase();if(l!==letter){letter=l;box.append(H(l));group=card();box.append(group)}
   const r=h('div','row',avatar(c.number,c.name,40),h('div','grow',h('div','t one',c.name),h('div','s one',ltr(c.number))),actions?[rnd('mail',()=>pick(c.number),'gold',34),rnd('phone',()=>N.call(c.number),'g',34)]:null);r.onclick=()=>actions?go('contact',{a:c.number}):pick(c.number);group.append(r)}
@@ -143,7 +148,7 @@ screens.contact=()=>{const a=args.a,name=nameOf(a),known=name!==a;
  const face=h('div',{style:'position:relative'},avatar(a,name,104),h('div',{style:'position:absolute;left:-4px;bottom:0'},rnd('camera',pick,'gold',36)));face.onclick=pick;
  const drop=own?button('إزالة الصورة المخصصة','x',()=>{const m=load('avatars',{});delete m[key(a)];save('avatars',m);N.removeAvatar(a);render()},'g'):null;
  page(header('بيانات جهة الاتصال','',rnd('edit',()=>N.addContact(a))),h('div','c center',face,h('div',{style:'font-size:19px;font-weight:700;margin-top:9px'},name),known?h('div','s',ltr(a)):null,q),drop,
-  H('الإعدادات'),card(row('image','خلفية خاصة لهذه المحادثة','',undefined,()=>go('profile',{a})),row('bell','نغمة الإشعارات','',undefined,()=>N.sound()),row('star','إضافة للمفضلة','',on(has('favPeople',a)),()=>{toggleIn('favPeople',a);render()})),
+  H('الإعدادات'),card(row('image','خلفية خاصة لهذه المحادثة','',undefined,()=>go('profile',{a})),row('bell','نغمة الإشعارات','لكل الرسائل',undefined,()=>N.sound()),row('star','إضافة للمفضلة','',on(has('favPeople',a)),()=>{toggleIn('favPeople',a);render()})),
   h('div',{style:'height:10px'}),card(row('block',has('blockedKeys',a)?'إلغاء حظر جهة الاتصال':'حظر جهة الاتصال','',undefined,()=>block(a)),row('trash','حذف المحادثة','',undefined,()=>deleteThread(a),'#ff8a7a')))};
 
 // ---- lists ----
@@ -171,7 +176,7 @@ screens.trash=()=>{const t=load('trash').filter(m=>Date.now()-m.at<30*864e5);sav
    rnd('restore',()=>restore([m]),'gold',36),rnd('trash',()=>ask('حذف نهائي؟','ما تقدر ترجعها بعدين','حذف نهائي',()=>{t.splice(t.indexOf(m),1);save('trash',t);render()}),'g',36,'#ff8a7a'))))};
  page(header('سلة المحذوفات','تُحذف نهائياً بعد 30 يوم'),q,box,t.length?[button('استرجاع الكل','restore',()=>restore(t.slice())),button('تفريغ السلة','trash',()=>ask('تفريغ السلة؟',t.length+' رسالة بتنحذف نهائياً وما ترجع','تفريغ',()=>{save('trash',[]);render()}),'g','#ff8a7a')]:h('div',{class:'s',style:'text-align:center;margin-top:30px'},'السلة فارغة'));
  q.input.oninput=refreshList;refreshList()};
-screens.block=()=>{const b=load('blocked'),held=load('held');const nb=()=>{const f=field('phone','اكتب الرقم أو اسم المرسل');openSheet(H('حظر رقم جديد'),f,button('حظر','block',()=>{const v=f.input.value.trim();if(!v)return;b.push(v);save('blocked',b);save('blockedKeys',b.map(key));render()}))};
+screens.block=()=>{const b=load('blocked'),held=load('held');const nb=()=>{const f=field('phone','اكتب الرقم أو اسم المرسل');openSheet(H('حظر رقم جديد'),f,button('حظر','block',()=>{const v=digits(f.input.value.trim());if(!v)return;b.push(v);save('blocked',b);save('blockedKeys',b.map(key));render()}))};
  page(header('الحظر والفلترة'),card(toggleRow('shield','منع الأرقام غير المحفوظة','رسائلها تنحفظ هنا بدون تنبيه','blockUnknown'),toggleRow('lock','السماح برموز التحقق','حتى لا تفوتك أكواد البنوك','allowCodes','1'),toggleRow('bell','إشعار عند حجب رسالة','','notifyHeld')),
   H('الأشخاص المحظورون'),b.length?card(...b.map((a,i)=>row('block',nameOf(a),'',h('div',{class:'g',style:'border-radius:14px;padding:6px 11px;font-size:11px'},'إلغاء الحظر'),()=>{b.splice(i,1);save('blocked',b);save('blockedKeys',b.map(key));render()},'#ff8a7a'))):h('div','s','ما فيه محظورين'),
   button('حظر رقم جديد','plus',nb),H('رسائل محجوبة ('+held.length+')'),held.length?[card(...held.slice().reverse().slice(0,100).map(m=>row('mail',nameOf(m.a),m.body,h('div','s',short(m.date)),()=>menu(m.a+'\n'+full(m.date)+'\n\n'+m.body,[['copy','نسخ',()=>N.copy(m.body)]])))),button('مسح المحجوبة','trash',()=>ask('مسح كل المحجوبة؟','تنحذف نهائياً','مسح',()=>{save('held',[]);render()}),'g','#ff8a7a')]:null)};

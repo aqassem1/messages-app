@@ -76,3 +76,12 @@ svg.i{flex:none;position:relative;z-index:1}
 *{touch-action:manipulation}
 .sheetrow{content-visibility:auto;contain-intrinsic-size:auto 76px}
 .g:active,.gold:active{filter:brightness(1.18)}
+.segs{font-size:11px;color:#ffd88f;text-align:center;padding-bottom:4px}.segs:empty{display:none}
+.jumbo{font-size:34px;line-height:44px}
+.epanel{height:40vh;display:flex;flex-direction:column;margin-top:8px;border-top:1px solid #ffffff1a}
+.ebar{display:flex;align-items:center;direction:rtl;flex:none}.ebar>div:not(.etabs){width:38px;text-align:center;font-size:20px;color:#ffd88f;padding:8px 0}
+.etabs{flex:1;display:flex;overflow-x:auto}.etabs>div{flex:none;width:36px;text-align:center;font-size:20px;padding:7px 0;border-bottom:2px solid transparent}.etabs>div.on{border-color:#efcd86}
+.ebody{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.egrid{display:grid;grid-template-columns:repeat(8,1fr);direction:ltr;text-align:center;font-size:26px;line-height:42px;content-visibility:auto;contain-intrinsic-size:auto 1200px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;direction:ltr}
+.sgrid>div,.kgrid>div{border-radius:18px;padding:10px 6px;text-align:center;white-space:pre-wrap;font-size:14px;line-height:23px;display:flex;align-items:center;justify-content:center;overflow:hidden}

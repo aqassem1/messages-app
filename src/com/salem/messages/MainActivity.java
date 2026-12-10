@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int ROLE = 1, PERMS = 2, PICK = 3;
     private WebView web;
-    private volatile String pending = "";
+    private volatile String pending = "", shared = "";
     private String picking = "";
     private boolean ownDialog;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -139,6 +139,9 @@ public class MainActivity extends Activity {
         Uri u = i.getData();
         if (u != null && u.getScheme() != null && (u.getScheme().startsWith("sms") || u.getScheme().startsWith("mms")))
             pending = u.getSchemeSpecificPart().split("\\?")[0];
+        CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (text == null) text = i.getCharSequenceExtra("sms_body");
+        if (text != null) shared = text.toString();
     }
 
     private void js(String code) { if (web != null) web.post(() -> web.evaluateJavascript(code, null)); }
@@ -224,6 +227,21 @@ public class MainActivity extends Activity {
             }
             return list.isEmpty() ? "[]" : query("thread_id IN (" + list + ")", "date ASC");
         }
+        /** Keeps only the emoji this phone can draw. */
+        @JavascriptInterface public String supported(String json) {
+            JSONArray out = new JSONArray();
+            try {
+                JSONArray in = new JSONArray(json);
+                Paint paint = new Paint();
+                for (int i = 0; i < in.length(); i++) if (paint.hasGlyph(in.getString(i))) out.put(in.getString(i));
+            } catch (JSONException ignored) { }
+            return out.toString();
+        }
+
+        @JavascriptInterface public int segments(String body) {
+            return android.telephony.SmsMessage.calculateLength(body, false)[0];
+        }
+
         @JavascriptInterface public String all() { return query(null, "date ASC"); }
         @JavascriptInterface public String failed() { return query("type=5", "date DESC LIMIT 20"); }
 
@@ -299,6 +317,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String get(String k, String d) { return Sms.prefs(MainActivity.this).getString(k, d); }
         @JavascriptInterface public void set(String k, String v) { Sms.prefs(MainActivity.this).edit().putString(k, v).apply(); }
         @JavascriptInterface public String pending() { String p = pending; pending = ""; return p; }
+        @JavascriptInterface public String shared() { String p = shared; shared = ""; return p; }
         @JavascriptInterface public void call(String n) { open(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)), 0); }
         @JavascriptInterface public void copy(String t) {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("sms", t));
