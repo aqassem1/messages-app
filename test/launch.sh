@@ -27,4 +27,5 @@ echo "=== ERRORS"
 grep -A14 "FATAL EXCEPTION" log.txt | head -30
 grep -E "CONSOLE|ANR in" log.txt | head -10
 grep -E "RoleManager|PermissionPolicy|Process com.nuwa|com.nuwa.rasael.*(died|crash)|F DEBUG|lowmemorykiller" log.txt | head -30
+echo "=== AROUND"; grep -B60 "app died" log.txt | grep -E "nuwa|lowmem|Kill|kill|died|crash|chromium|libc|DEBUG|webview|WebView|am_proc| E " | tail -40 | cut -c1-230
 echo "=== END"
